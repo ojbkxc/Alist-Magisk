@@ -10,6 +10,7 @@ MODDIR=${0%/*}
 CONF_DIR=/data/adb/alist
 LOG_FILE="$CONF_DIR/alist.log"
 DATA_DIR="$CONF_DIR/data"
+TMP_DIR="$CONF_DIR/tmp"
 
 log() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG_FILE"
@@ -17,16 +18,24 @@ log() {
 
 mkdir -p "$CONF_DIR"
 mkdir -p "$DATA_DIR"
+mkdir -p "$TMP_DIR"
+chmod 1777 "$TMP_DIR"
+export TMPDIR="$TMP_DIR"
 
 log "=== service.sh 启动 ==="
 
-# 查找 alist 二进制
-ALIST_BIN="$MODDIR/alist_bin"
-if [ ! -f "$ALIST_BIN" ]; then
+# 查找 alist 二进制（兼容多种位置）
+ALIST_BIN=""
+if [ -f "$MODDIR/alist_bin" ]; then
+  ALIST_BIN="$MODDIR/alist_bin"
+elif [ -f "/system/bin/alist" ]; then
+  ALIST_BIN="/system/bin/alist"
+else
   log "错误: 未找到 alist 二进制文件"
   exit 1
 fi
 
+chmod 755 "$ALIST_BIN" 2>/dev/null
 log "二进制: $ALIST_BIN"
 log "数据目录: $DATA_DIR"
 
