@@ -1,0 +1,171 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号 (如 v1.0.1)'
+        required: true
+        default: 'v1.0.0'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update version
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            TAG_VERSION="${{ github.event.inputs.version }}"
+          else
+            TAG_VERSION=${GITHUB_REF#refs/tags/}
+          fi
+          echo "tag=$TAG_VERSION" >> $GITHUB_OUTPUT
+
+          VERSION=${TAG_VERSION#v}
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+          IFS='.' read -ra PARTS <<< "$VERSION"
+          VERSION_CODE=0
+          for i in "${!PARTS[@]}"; do
+            MULT=$((10 ** (6 - i * 3)))
+            VERSION_CODE=$((VERSION_CODE + PARTS[i] * MULT))
+          done
+          echo "versionCode=$VERSION_CODE" >> $GITHUB_OUTPUT
+
+          sed -i "s/^version=.*/version=$VERSION/" module.prop
+          sed -i "s/^versionCode=.*/versionCode=$VERSION_CODE/" module.prop
+
+          echo "Updated to $TAG_VERSION (code: $VERSION_CODE)"
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.26.4"
+
+      - name: Clone OpenList
+        run: |
+          git clone https://github.com/OpenListTeam/OpenList.git /tmp/openlist
+          cd /tmp/openlist
+          echo "OpenList cloned at commit: $(git log --pretty=format:'%h' -1)"
+
+      - name: Fetch frontend
+        working-directory: /tmp/openlist
+        env:
+          FRONTEND_REPO: ${{ vars.FRONTEND_REPO }}
+        run: |
+          # 参照 OpenList build.sh 的 FetchWebRelease 逻辑
+          REPO="${FRONTEND_REPO:-OpenListTeam/OpenList-Frontend}"
+          RELEASE_JSON=$(curl -fsSL --max-time 30 -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/${REPO}/releases/latest")
+          DIST_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url' | grep "openlist-frontend-dist" | grep -v "lite" | grep "\.tar\.gz$" | head -1)
+          if [ -z "$DIST_URL" ]; then
+            echo "ERROR: 未找到前端 release 文件"
+            exit 1
+          fi
+          echo "Downloading frontend: $DIST_URL"
+          curl -fsSL "$DIST_URL" -o dist.tar.gz
+          rm -rf public/dist && mkdir -p public/dist
+          tar -zxvf dist.tar.gz -C public/dist
+          rm -f dist.tar.gz
+          echo "Frontend ready"
+
+      - name: Setup Android NDK
+        run: |
+          wget -q https://dl.google.com/android/repository/android-ndk-r26b-linux.zip
+          unzip -q android-ndk-r26b-linux.zip -d /tmp
+          rm android-ndk-r26b-linux.zip
+          echo "NDK r26b ready"
+
+      - name: Build OpenList for android-arm64
+        working-directory: /tmp/openlist
+        run: |
+          mkdir -p build
+          NDK_BIN=/tmp/android-ndk-r26b/toolchains/llvm/prebuilt/linux-x86_64/bin
+          CC=$(realpath $NDK_BIN/aarch64-linux-android24-clang)
+          STRIP=$(realpath $NDK_BIN/llvm-strip)
+
+          builtAt="$(date +'%F %T %z')"
+          gitCommit=$(git log --pretty=format:"%h" -1)
+          version=$(git describe --abbrev=0 --tags 2>/dev/null || echo "v0.0.0")
+
+          ldflags="-w -s \
+            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.BuiltAt=$builtAt' \
+            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.GitAuthor=OpenList Magisk Build' \
+            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.GitCommit=$gitCommit' \
+            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.Version=$version' \
+            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.WebVersion=rolling'"
+
+          echo "Building for android-arm64..."
+          echo "  GOOS=android GOARCH=arm64 CC=$CC CGO_ENABLED=1"
+          export GOOS=android
+          export GOARCH=arm64
+          export CC=$CC
+          export CGO_ENABLED=1
+
+          go build -o ./build/openlist-android-arm64 -ldflags="$ldflags" -tags=jsoniter .
+          $STRIP ./build/openlist-android-arm64
+          echo "Build done: $(file ./build/openlist-android-arm64)"
+
+      - name: Copy binary to Magisk module
+        run: |
+          cp /tmp/openlist/build/openlist-android-arm64 system/bin/alist
+          chmod +x system/bin/alist
+          echo "Binary copied to system/bin/alist"
+
+      - name: Package
+        id: package
+        run: |
+          VERSION=${{ steps.version.outputs.version }}
+          zip -r Alist-Magisk-${VERSION}.zip . \
+            -x ".git/*" \
+            -x ".github/*" \
+            -x ".gitignore"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alist-Magisk-${{ steps.version.outputs.version }}
+          path: Alist-Magisk-${{ steps.version.outputs.version }}.zip
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Alist Magisk ${{ steps.version.outputs.tag }}
+          body: |
+            ## Alist Magisk ${{ steps.version.outputs.version }}
+
+            基于 OpenList 源码编译的 Alist Magisk 模块，开机自启动 Alist 文件管理服务。
+
+            ### 功能
+            - 开机自启动 Alist 文件管理服务
+            - 进程守护（崩溃自动重启）
+            - Web 管理面板 (端口 5244)
+            - 支持 Magisk v20.4+
+            - 基于 OpenList 源码编译 (android-arm64)
+
+            ### 安装
+            1. 下载 `Alist-Magisk-${{ steps.version.outputs.version }}.zip`
+            2. 通过 Magisk 刷入
+            3. 重启设备
+            4. 浏览器访问 `http://设备IP:5244`
+
+            ### 配置
+            - 配置目录：`/data/adb/alist/data/`
+            - 日志文件：`/data/adb/alist/alist.log`
+
+            ### 初始密码
+            首次启动后，查看日志获取初始管理员密码：
+            ```bash
+            cat /data/adb/alist/alist.log | grep password
+            ```
+          files: Alist-Magisk-${{ steps.version.outputs.version }}.zip
+          draft: false
+          prerelease: false
