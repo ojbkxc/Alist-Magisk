@@ -69,16 +69,17 @@ jobs:
         working-directory: /tmp/openlist
         env:
           FRONTEND_REPO: ${{ vars.FRONTEND_REPO }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           REPO="${FRONTEND_REPO:-OpenListTeam/OpenList-Frontend}"
-          RELEASE_JSON=$(curl -fsSL --max-time 30 -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/${REPO}/releases/latest")
+          RELEASE_JSON=$(curl -fsSL --retry 3 --retry-delay 5 --max-time 30 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/${REPO}/releases/latest")
           DIST_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url' | grep "openlist-frontend-dist" | grep -v "lite" | grep "\.tar\.gz$" | head -1)
           if [ -z "$DIST_URL" ]; then
             echo "ERROR: 未找到完整版前端 release 文件"
             exit 1
           fi
           echo "Downloading full frontend: $DIST_URL"
-          curl -fsSL "$DIST_URL" -o dist.tar.gz
+          curl -fsSL --retry 3 --retry-delay 5 "$DIST_URL" -o dist.tar.gz
           rm -rf public/dist && mkdir -p public/dist
           tar -xzf dist.tar.gz -C public/dist
           rm -f dist.tar.gz
@@ -126,16 +127,17 @@ jobs:
         working-directory: /tmp/openlist
         env:
           FRONTEND_REPO: ${{ vars.FRONTEND_REPO }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           REPO="${FRONTEND_REPO:-OpenListTeam/OpenList-Frontend}"
-          RELEASE_JSON=$(curl -fsSL --max-time 30 -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/${REPO}/releases/latest")
+          RELEASE_JSON=$(curl -fsSL --retry 3 --retry-delay 5 --max-time 30 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/${REPO}/releases/latest")
           DIST_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url' | grep "openlist-frontend-dist" | grep "lite" | grep "\.tar\.gz$" | head -1)
           if [ -z "$DIST_URL" ]; then
             echo "ERROR: 未找到 Lite 版前端 release 文件"
             exit 1
           fi
           echo "Downloading lite frontend: $DIST_URL"
-          curl -fsSL "$DIST_URL" -o dist.tar.gz
+          curl -fsSL --retry 3 --retry-delay 5 "$DIST_URL" -o dist.tar.gz
           rm -rf public/dist && mkdir -p public/dist
           tar -xzf dist.tar.gz -C public/dist
           rm -f dist.tar.gz
