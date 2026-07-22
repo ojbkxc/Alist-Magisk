@@ -29,30 +29,19 @@ if [ -f "$MODPATH/alist_bin" ]; then
     fi
 
     # 预创建本地存储（参照 AListLiteAndroid：/storage/emulated/0 → /本地存储）
-    if command -v curl > /dev/null 2>&1; then
-      ui_print "- 正在配置本地存储..."
-      "$MODPATH/alist_bin" server --data "$DATA_DIR" > /dev/null 2>&1 &
-      SERVER_PID=$!
-      for i in $(seq 1 15); do
-        sleep 1
-        curl -s http://127.0.0.1:5244/api/public/settings > /dev/null 2>&1 && break
-      done
-      TOKEN=$(curl -s -X POST http://127.0.0.1:5244/api/auth/login \
-        -H "Content-Type: application/json" \
-        -d '{"username":"admin","password":"admin"}' | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
-      if [ -n "$TOKEN" ] && [ ${#TOKEN} -lt 200 ]; then
-        curl -s -X POST http://127.0.0.1:5244/api/admin/storage/create \
-          -H "Content-Type: application/json" \
-          -H "Authorization: $TOKEN" \
-          -d '{"mount_path":"/本地存储","order":0,"driver":"Local","addition":"{\"root_folder_path\":\"/storage/emulated/0\",\"thumbnail\":false,\"thumb_cache_folder\":\"\",\"show_hidden\":true,\"mkdir_perm\":\"777\",\"recycle_bin_path\":\"delete permanently\"}","proxy":{"webdav_policy":"native_proxy"},"enable_sign":false}' > /dev/null 2>&1
-        ui_print "- 本地存储已配置：/storage/emulated/0 → /本地存储"
+    DATA_DB="$DATA_DIR/data.db"
+    if [ -f "$DATA_DB" ]; then
+      if command -v sqlite3 > /dev/null 2>&1; then
+        EXISTING=$(sqlite3 "$DATA_DB" "SELECT COUNT(*) FROM x_storages WHERE mount_path='/本地存储';" 2>/dev/null)
+        if [ "$EXISTING" = "0" ]; then
+          sqlite3 "$DATA_DB" "INSERT INTO x_storages (mount_path, \"order\", driver, addition, status, modified, webdav_policy, enable_sign, disabled, disable_index) VALUES ('/本地存储', 0, 'Local', '{\"root_folder_path\":\"/storage/emulated/0\",\"thumbnail\":false,\"thumb_cache_folder\":\"\",\"show_hidden\":true,\"mkdir_perm\":\"777\",\"recycle_bin_path\":\"delete permanently\"}', 'work', datetime('now'), 'native_proxy', 0, 0, 0);" 2>/dev/null && \
+            ui_print "- 本地存储已配置：/storage/emulated/0 → /本地存储"
+        else
+          ui_print "- 本地存储已存在，跳过"
+        fi
       else
-        ui_print "- 本地存储自动配置失败，请手动添加"
+        ui_print "- 未找到 sqlite3，请手动添加本地存储（路径：/storage/emulated/0）"
       fi
-      kill $SERVER_PID 2>/dev/null
-      sleep 1
-    else
-      ui_print "- 未找到 curl，请手动添加本地存储（路径：/storage/emulated/0）"
     fi
   else
     ui_print "- 检测到已有配置，保留原密码"
