@@ -63,9 +63,9 @@ jobs:
           rm android-ndk-r26b-linux.zip
           echo "NDK r26b ready"
 
-      # ==================== 完整版 ====================
+      # ==================== 编译 ====================
 
-      - name: Fetch frontend (full)
+      - name: Fetch frontend
         working-directory: /tmp/openlist
         env:
           FRONTEND_REPO: ${{ vars.FRONTEND_REPO }}
@@ -75,17 +75,17 @@ jobs:
           RELEASE_JSON=$(curl -fsSL --retry 3 --retry-delay 5 --max-time 30 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/${REPO}/releases/latest")
           DIST_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url' | grep "openlist-frontend-dist" | grep -v "lite" | grep "\.tar\.gz$" | head -1)
           if [ -z "$DIST_URL" ]; then
-            echo "ERROR: 未找到完整版前端 release 文件"
+            echo "ERROR: 未找到前端 release 文件"
             exit 1
           fi
-          echo "Downloading full frontend: $DIST_URL"
+          echo "Downloading frontend: $DIST_URL"
           curl -fsSL --retry 3 --retry-delay 5 "$DIST_URL" -o dist.tar.gz
           rm -rf public/dist && mkdir -p public/dist
           tar -xzf dist.tar.gz -C public/dist
           rm -f dist.tar.gz
-          echo "Full frontend ready"
+          echo "Frontend ready"
 
-      - name: Build (full)
+      - name: Build
         working-directory: /tmp/openlist
         run: |
           NDK_BIN=/tmp/android-ndk-r26b/toolchains/llvm/prebuilt/linux-x86_64/bin
@@ -108,86 +108,23 @@ jobs:
           export CC=$CC
           export CGO_ENABLED=1
 
-          go build -o ./build/openlist-full -ldflags="$ldflags" -tags=jsoniter .
-          $STRIP ./build/openlist-full
+          go build -o ./build/openlist -ldflags="$ldflags" -tags=jsoniter .
+          $STRIP ./build/openlist
 
-      - name: Package full version
+      - name: Package
         run: |
-          cp /tmp/openlist/build/openlist-full system/bin/alist
+          cp /tmp/openlist/build/openlist system/bin/alist
           VERSION=${{ steps.version.outputs.version }}
           zip -r Alist-Magisk-${VERSION}.zip . \
             -x ".git/*" \
             -x ".github/*" \
             -x ".gitignore"
-          echo "Full version packaged: Alist-Magisk-${VERSION}.zip"
 
-      # ==================== Lite 版 ====================
-
-      - name: Fetch frontend (lite)
-        working-directory: /tmp/openlist
-        env:
-          FRONTEND_REPO: ${{ vars.FRONTEND_REPO }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          REPO="${FRONTEND_REPO:-OpenListTeam/OpenList-Frontend}"
-          RELEASE_JSON=$(curl -fsSL --retry 3 --retry-delay 5 --max-time 30 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/${REPO}/releases/latest")
-          DIST_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url' | grep "openlist-frontend-dist" | grep "lite" | grep "\.tar\.gz$" | head -1)
-          if [ -z "$DIST_URL" ]; then
-            echo "ERROR: 未找到 Lite 版前端 release 文件"
-            exit 1
-          fi
-          echo "Downloading lite frontend: $DIST_URL"
-          curl -fsSL --retry 3 --retry-delay 5 "$DIST_URL" -o dist.tar.gz
-          rm -rf public/dist && mkdir -p public/dist
-          tar -xzf dist.tar.gz -C public/dist
-          rm -f dist.tar.gz
-          echo "Lite frontend ready"
-
-      - name: Build (lite)
-        working-directory: /tmp/openlist
-        run: |
-          NDK_BIN=/tmp/android-ndk-r26b/toolchains/llvm/prebuilt/linux-x86_64/bin
-          CC=$NDK_BIN/aarch64-linux-android24-clang
-          STRIP=$NDK_BIN/llvm-strip
-
-          builtAt="$(date +'%F %T %z')"
-          gitCommit=$(git log --pretty=format:"%h" -1)
-          version=$(git describe --abbrev=0 --tags 2>/dev/null || echo "v0.0.0")
-
-          ldflags="-w -s \
-            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.BuiltAt=$builtAt' \
-            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.GitAuthor=OpenList Magisk Build' \
-            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.GitCommit=$gitCommit' \
-            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.Version=$version' \
-            -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.WebVersion=rolling'"
-
-          export GOOS=android
-          export GOARCH=arm64
-          export CC=$CC
-          export CGO_ENABLED=1
-
-          go build -o ./build/openlist-lite -ldflags="$ldflags" -tags=jsoniter .
-          $STRIP ./build/openlist-lite
-
-      - name: Package lite version
-        run: |
-          cp /tmp/openlist/build/openlist-lite system/bin/alist
-          VERSION=${{ steps.version.outputs.version }}
-          zip -r Alist-Magisk-${VERSION}-lite.zip . \
-            -x ".git/*" \
-            -x ".github/*" \
-            -x ".gitignore"
-          echo "Lite version packaged: Alist-Magisk-${VERSION}-lite.zip"
-
-      # ==================== 上传 ====================
-
-      - name: Upload artifacts
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Alist-Magisk-${{ steps.version.outputs.version }}
-          path: |
-            Alist-Magisk-${{ steps.version.outputs.version }}.zip
-            Alist-Magisk-${{ steps.version.outputs.version }}-lite.zip
+          path: Alist-Magisk-${{ steps.version.outputs.version }}.zip
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -199,10 +136,6 @@ jobs:
 
             基于 OpenList 源码编译的 Alist Magisk 模块，开机自启动 Alist 文件管理服务。
 
-            ### 版本说明
-            - **Alist-Magisk-${{ steps.version.outputs.version }}.zip** — 完整版，集成完整前端，功能最全
-            - **Alist-Magisk-${{ steps.version.outputs.version }}-lite.zip** — 精简版，集成 Lite 前端，体积更小
-
             ### 功能
             - 开机自启动 Alist 文件管理服务
             - 进程守护（崩溃自动重启）
@@ -212,7 +145,7 @@ jobs:
             - 基于 OpenList 源码编译 (android-arm64)
 
             ### 安装
-            1. 下载对应版本的 zip 文件
+            1. 下载 `Alist-Magisk-${{ steps.version.outputs.version }}.zip`
             2. 通过 Magisk 刷入
             3. 重启设备
             4. 浏览器访问 `http://设备IP:5244`
@@ -223,8 +156,6 @@ jobs:
 
             ### 初始密码
             首次刷入时，Magisk 安装界面会直接显示初始管理员密码 `admin`。
-          files: |
-            Alist-Magisk-${{ steps.version.outputs.version }}.zip
-            Alist-Magisk-${{ steps.version.outputs.version }}-lite.zip
+          files: Alist-Magisk-${{ steps.version.outputs.version }}.zip
           draft: false
           prerelease: false

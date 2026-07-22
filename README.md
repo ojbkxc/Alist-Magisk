@@ -8,14 +8,11 @@
 - **进程守护** — 每 30 秒检测进程状态，崩溃自动重启
 - **Magisk 开关控制** — 关闭模块 30 秒内自动停服，无需重启；重新开启后重启恢复
 - **首次安装自动配置** — 自动设置管理员密码 `admin`，自动挂载本地存储 `/storage/emulated/0` → `/本地存储`
-- **双版本可选** — 完整版（功能最全）和 Lite 精简版（体积更小）
 - **兼容 Magisk v20.4+**
 
 ## 安装
 
-1. 从 [Releases](https://github.com/OpenListTeam/Alist-Magisk/releases) 下载 zip
-   - `Alist-Magisk-x.x.x.zip` — 完整版
-   - `Alist-Magisk-x.x.x-lite.zip` — 精简版（Lite 前端，体积小 30-40%）
+1. 从 [Releases](https://github.com/OpenListTeam/Alist-Magisk/releases) 下载最新版本的 zip 文件
 2. Magisk App → 模块 → 从本地安装
 3. 重启设备
 
@@ -54,7 +51,7 @@
 
 ## 构建
 
-GitHub Actions 自动从 OpenList 源码 + NDK r26b 交叉编译 android-arm64 二进制，同时产出完整版和 Lite 版两个 zip。
+GitHub Actions 自动从 OpenList 源码 + NDK r26b 交叉编译 android-arm64 二进制并打包。
 
 - 推送 `v*` 标签自动触发发版
 - 或手动触发 "Build & Release" 工作流
@@ -97,10 +94,6 @@ rm -rf /data/adb/alist/data
 **Q: 如何添加其他存储（阿里云盘、WebDAV 等）？**
 
 登录管理面板 → 存储 → 添加，选择对应驱动类型填写配置即可。
-
-**Q: 完整版和 Lite 版有什么区别？**
-
-Lite 版使用精简前端，去掉了部分重型 UI 组件，功能完全一致，体积更小，适合手机端使用。
 
 ## License
 
