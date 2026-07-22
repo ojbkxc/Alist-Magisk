@@ -21,17 +21,12 @@ mkdir -p "$DATA_DIR"
 log "=== service.sh 启动 ==="
 
 # 查找 alist 二进制
-ALIST_BIN=""
-if [ -f "$MODDIR/alist_bin" ]; then
-  ALIST_BIN="$MODDIR/alist_bin"
-elif [ -f "/data/adb/modules/alist_magisk/alist_bin" ]; then
-  ALIST_BIN="/data/adb/modules/alist_magisk/alist_bin"
-else
+ALIST_BIN="$MODDIR/alist_bin"
+if [ ! -f "$ALIST_BIN" ]; then
   log "错误: 未找到 alist 二进制文件"
   exit 1
 fi
 
-chmod 755 "$ALIST_BIN" 2>/dev/null
 log "二进制: $ALIST_BIN"
 log "数据目录: $DATA_DIR"
 

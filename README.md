@@ -1,95 +1,69 @@
 # Alist Magisk
 
-一个 Magisk 模块，基于 [OpenList](https://github.com/OpenListTeam/OpenList) 源码编译，在 Android 设备上开机自启动 Alist 文件管理服务。
+基于 [OpenList](https://github.com/OpenListTeam/OpenList) 源码编译的 Magisk 模块，在 Android 设备上开机自启动 Alist 文件管理服务。
 
 ## 功能特性
 
-- **开机自启** - 刷入后重启即自动运行，无需任何额外操作
-- **进程守护** - 每 30 秒检测进程状态，崩溃自动重启
-- **Web 管理面板** - 端口 5244，浏览器直接访问
-- **Magisk 开关控制** - 关闭模块 30 秒内自动停服，无需重启；重新开启后重启设备恢复
-- **兼容性强** - 支持 Magisk v20.4+
-- **源码编译** - 基于 OpenList 源码 + NDK r26b 交叉编译 (android-arm64)
+- **开机自启** — 刷入后重启自动运行，无需任何操作
+- **进程守护** — 每 30 秒检测进程状态，崩溃自动重启
+- **Magisk 开关控制** — 关闭模块 30 秒内自动停服，无需重启；重新开启后重启恢复
+- **首次安装自动配置** — 自动设置管理员密码 `admin`，自动挂载本地存储 `/storage/emulated/0` → `/本地存储`
+- **双版本可选** — 完整版（功能最全）和 Lite 精简版（体积更小）
+- **兼容 Magisk v20.4+**
 
-## 安装方法
+## 安装
 
-1. 从 [Releases](https://github.com/OpenListTeam/Alist-Magisk/releases) 下载最新版本的 zip 文件
-2. 打开 Magisk App → 模块 → 从本地安装
-3. 选择下载的 zip 文件
-4. 重启设备
+1. 从 [Releases](https://github.com/OpenListTeam/Alist-Magisk/releases) 下载 zip
+   - `Alist-Magisk-x.x.x.zip` — 完整版
+   - `Alist-Magisk-x.x.x-lite.zip` — 精简版（Lite 前端，体积小 30-40%）
+2. Magisk App → 模块 → 从本地安装
+3. 重启设备
 
-重启后 Alist 自动运行，浏览器访问管理面板：
-
-```
-http://设备IP:5244
-```
-
-## 使用方法
+## 使用
 
 ### 访问管理面板
 
-设备重启后，在同一局域网下用浏览器访问：
+同一局域网浏览器访问 `http://手机IP:5244`，用户名 `admin`，密码 `admin`。
 
-```
-http://手机IP:5244
-```
+### 首次安装自动配置
 
-### 获取初始密码
+刷入时自动完成以下配置（参照 AListLiteAndroid）：
 
-首次启动后，查看日志获取初始管理员密码：
-
-```bash
-# ADB 连接设备后执行
-cat /data/adb/alist/alist.log | grep password
-```
+| 配置项 | 值 |
+|--------|-----|
+| 管理员密码 | `admin` |
+| 存储驱动 | Local（本机存储） |
+| 挂载路径 | `/本地存储` |
+| 实际目录 | `/storage/emulated/0`（手机内部存储根目录） |
+| 显示隐藏文件 | 是 |
+| 新建目录权限 | 777 |
+| 删除策略 | 永久删除（不进回收站） |
+| WebDAV 代理 | native_proxy |
 
 ### Magisk 开关控制
 
-- **关闭服务**：在 Magisk 中关闭本模块，守护进程检测到 `disable` 文件后，30 秒内自动停止 Alist，**无需重启**
-- **重新开启**：在 Magisk 中重新开启本模块后，重启设备即可恢复运行
+- **关闭**：Magisk 中关闭模块 → 守护进程 30 秒内检测到 `disable` 文件 → 自动停止服务，**无需重启**
+- **开启**：Magisk 中重新开启 → 重启设备 → 服务自动恢复
 
-## 目录结构
-
-```
-Alist-Magisk/
-├── META-INF/                    # Magisk 安装配置
-│   └── com/google/android/
-│       ├── update-binary        # 安装脚本
-│       └── updater-script       # 更新脚本
-├── system/
-│   └── bin/
-│       └── alist                # Alist 二进制文件（Actions 编译时替换）
-├── customize.sh                 # Magisk 安装脚本
-├── module.prop                  # 模块属性
-├── service.sh                   # 服务启动 + 守护脚本
-└── .github/workflows/           # CI/CD 构建流水线
-```
-
-## 配置目录
+## 目录
 
 | 路径 | 说明 |
 |------|------|
-| `/data/adb/alist/data/` | 数据目录（含 config.json、数据库等） |
+| `/data/adb/alist/data/` | 数据目录（config.json、SQLite 数据库） |
 | `/data/adb/alist/alist.log` | 运行日志 |
 
-## 编译说明
+## 构建
 
-本项目通过 GitHub Actions 自动从 OpenList 源码编译 android-arm64 二进制并打包。
+GitHub Actions 自动从 OpenList 源码 + NDK r26b 交叉编译 android-arm64 二进制，同时产出完整版和 Lite 版两个 zip。
 
-手动触发发版：
-1. 进入 Actions 页面
-2. 选择 "Build & Release" 工作流
-3. 点击 "Run workflow"
-4. 输入版本号（如 v1.0.1）
-
-或推送 `v*` 标签自动触发发版。
+- 推送 `v*` 标签自动触发发版
+- 或手动触发 "Build & Release" 工作流
 
 ## 常见问题
 
 **Q: 如何查看 Alist 是否正常运行？**
 
 ```bash
-# ADB 连接设备后执行
 ps -ef | grep alist
 ```
 
@@ -99,28 +73,35 @@ ps -ef | grep alist
 cat /data/adb/alist/alist.log
 ```
 
-**Q: 如何手动重启 Alist？**
+**Q: 如何手动重启？**
 
 ```bash
-# 停止
 pkill -f alist_bin
-
-# 启动（守护进程会自动重启，无需手动操作）
-# 如果守护进程未运行，可手动启动：
-/data/adb/modules/alist_magisk/alist_bin server --data /data/adb/alist/data &
+# 守护进程会在 30 秒内自动重启
 ```
 
-**Q: 忘记管理员密码怎么办？**
+**Q: 忘记管理员密码？**
 
 ```bash
-# 查看日志中的初始密码
-cat /data/adb/alist/alist.log | grep password
+# 重置为 admin
+/data/adb/modules/alist_magisk/alist_bin admin set admin --data /data/adb/alist/data
 
-# 或删除数据目录重新生成（会丢失所有配置）
+# 或删除数据目录重新初始化（丢失所有配置）
 rm -rf /data/adb/alist/data
-# 重启设备后自动重新初始化
 ```
+
+**Q: 首页显示 "Welcome to the OpenList project!" 是报错吗？**
+
+不是，这是 OpenList 默认站点公告，后台管理面板可修改或删除。
+
+**Q: 如何添加其他存储（阿里云盘、WebDAV 等）？**
+
+登录管理面板 → 存储 → 添加，选择对应驱动类型填写配置即可。
+
+**Q: 完整版和 Lite 版有什么区别？**
+
+Lite 版使用精简前端，去掉了部分重型 UI 组件，功能完全一致，体积更小，适合手机端使用。
 
 ## License
 
-MIT License
+MIT
